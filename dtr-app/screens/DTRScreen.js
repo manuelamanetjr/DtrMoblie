@@ -73,9 +73,15 @@ const deriveStatus = (item) => {
 
 // Calculate regular hours and overtime based on 3:00 PM shift end
 const getHours = (item) => {
+  const isSunday = dayjs(item.date).day() === 0;
   let reg = Number(item.hours) || 0;
   let ot = 0;
-  if (item.out) {
+
+  if (isSunday) {
+    // All hours rendered on a Sunday count as Overtime
+    ot = reg;
+    reg = 0;
+  } else if (item.out) {
     const inT = dayjs(`2000-01-01 ${item.in}`);
     const outT = dayjs(`2000-01-01 ${item.out}`);
     const shiftEnd = dayjs('2000-01-01 15:00:00');
@@ -86,9 +92,10 @@ const getHours = (item) => {
       reg = reg - ot;
     }
   }
+
   return {
     reg: Math.max(0, Math.round(reg * 100) / 100),
-    ot: Math.round(ot * 100) / 100,
+    ot: Math.floor(ot), // Rounds down to nearest whole number (e.g., 2.99 -> 2)
   };
 };
 
@@ -114,7 +121,7 @@ function generatePdfHtml(days, employee) {
           .page {
             display: flex;
             flex-direction: column;
-            min-height: 97vh; /* Fills page but prevents overflow clipping */
+            min-height: 97vh;
             page-break-after: always;
             box-sizing: border-box;
           }
@@ -136,11 +143,11 @@ function generatePdfHtml(days, employee) {
             flex-direction: row;
             justify-content: flex-start;
             gap: 15px;
-            flex: 1; /* Pushes signatures to the bottom */
+            flex: 1;
           }
           
           .column {
-            width: 32%; /* Fixed width: stays left-aligned, no stretching */
+            width: 32%;
           }
           
           table { border-collapse: collapse; width: 100%; }
@@ -514,11 +521,8 @@ export default function DTRScreen({ route }) {
               <Text variant="displaySmall" style={{ fontWeight: '700' }}>{data.total_hours}</Text>
               <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
                 <Text variant="bodySmall" style={{ color: '#2e7d32' }}>Reg: {Math.round(totalReg * 100) / 100}</Text>
-                <Text variant="bodySmall" style={{ color: '#1565c0' }}>OT: {Math.round(totalOt * 100) / 100}</Text>
+                <Text variant="bodySmall" style={{ color: '#1565c0' }}>OT: {totalOt}</Text>
               </View>
-              <Text variant="bodySmall" style={{ marginTop: 8 }}>
-                {data.range.start} to {data.range.end}
-              </Text>
             </Card.Content>
           </Card>
         )}
@@ -572,7 +576,7 @@ export default function DTRScreen({ route }) {
                     {reg > 0 ? reg : '—'}
                   </DataTable.Cell>
                   <DataTable.Cell style={[styles.colOt, styles.centerCell]}>
-                    {ot > 1 ? ot : '—'}
+                    {ot >= 1 ? ot : '—'}
                   </DataTable.Cell>
                 </DataTable.Row>
               );
