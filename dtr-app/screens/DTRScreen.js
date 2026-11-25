@@ -79,7 +79,7 @@ const getHours = (item) => {
 
   if (isSunday) {
     // All hours rendered on a Sunday count as Overtime
-    ot = reg;
+    ot = Math.floor(reg);
     reg = 0;
   } else if (item.out) {
     const inT = dayjs(`2000-01-01 ${item.in}`);
@@ -88,14 +88,17 @@ const getHours = (item) => {
     
     if (inT.isValid() && outT.isValid() && outT.isAfter(shiftEnd)) {
       const otStart = inT.isAfter(shiftEnd) ? inT : shiftEnd;
-      ot = outT.diff(otStart, 'hour', true);
-      reg = reg - ot;
+      const rawOt = outT.diff(otStart, 'hour', true);
+      
+      // Floor the OT first, THEN subtract it from regular hours
+      ot = Math.floor(rawOt); 
+      reg = reg - ot;         
     }
   }
 
   return {
     reg: Math.max(0, Math.round(reg * 100) / 100),
-    ot: Math.floor(ot), // Rounds down to nearest whole number (e.g., 2.99 -> 2)
+    ot: ot,
   };
 };
 
