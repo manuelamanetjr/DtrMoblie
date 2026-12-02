@@ -97,7 +97,7 @@ const getHours = (item) => {
   }
 
   return {
-    reg: Math.max(0, Math.round(reg * 100) / 100),
+    reg: Math.max(0, Math.floor(reg)), // Floored to nearest whole number
     ot: ot,
   };
 };
@@ -521,9 +521,9 @@ export default function DTRScreen({ route }) {
           <Card style={{ margin: 12 }}>
             <Card.Content>
               <Text variant="labelMedium">TOTAL HOURS</Text>
-              <Text variant="displaySmall" style={{ fontWeight: '700' }}>{data.total_hours}</Text>
+              <Text variant="displaySmall" style={{ fontWeight: '700' }}>{totalReg + totalOt}</Text>
               <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
-                <Text variant="bodySmall" style={{ color: '#2e7d32' }}>Reg: {Math.round(totalReg * 100) / 100}</Text>
+                <Text variant="bodySmall" style={{ color: '#2e7d32' }}>Reg: {totalReg}</Text>
                 <Text variant="bodySmall" style={{ color: '#1565c0' }}>OT: {totalOt}</Text>
               </View>
             </Card.Content>
@@ -576,7 +576,7 @@ export default function DTRScreen({ route }) {
                   <DataTable.Cell style={[styles.colIn, styles.centerCell]}>{fmtTime(item.in)}</DataTable.Cell>
                   <DataTable.Cell style={[styles.colOut, styles.centerCell]}>{fmtTime(item.out)}</DataTable.Cell>
                   <DataTable.Cell style={[styles.colReg, styles.centerCell]}>
-                    {reg > 0 ? reg : '—'}
+                    {reg >= 1 ? reg : '—'}
                   </DataTable.Cell>
                   <DataTable.Cell style={[styles.colOt, styles.centerCell]}>
                     {ot >= 1 ? ot : '—'}
