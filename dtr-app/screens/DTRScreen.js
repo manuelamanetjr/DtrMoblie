@@ -37,8 +37,9 @@ const STATUS_BG = {
   absent: '#ffebee',
 };
 
-const startOfSundayWeek = (d) => d.subtract(d.day(), 'day');
-const endOfSundayWeek = (d) => d.add(6 - d.day(), 'day');
+// Monday = 1, Sunday = 0. Formula subtracts days to get to Monday.
+const startOfMondayWeek = (d) => d.subtract((d.day() + 6) % 7, 'day');
+const endOfMondayWeek   = (d) => d.add(6 - ((d.day() + 6) % 7), 'day');
 
 const fmtTime = (t) => {
   if (!t) return '—';
@@ -252,7 +253,7 @@ export default function DTRScreen({ route }) {
     const picked = dayjs(params.date);
     setAnchor(
       mode === 'week'
-        ? picked.subtract(picked.day(), 'day')
+        ? picked.subtract((picked.day() + 6) % 7, 'day') // Snap to Monday
         : picked.startOf('month'),
     );
   };
@@ -351,7 +352,7 @@ export default function DTRScreen({ route }) {
 
   const rangeLabel = (() => {
     if (mode === 'week') {
-      return `${startOfSundayWeek(anchor).format('MMM D, YYYY')} – ${endOfSundayWeek(anchor).format('MMM D, YYYY')}`;
+      return `${startOfMondayWeek(anchor).format('MMM D, YYYY')} – ${endOfMondayWeek(anchor).format('MMM D, YYYY')}`;
     }
     if (mode === 'month') {
       return `${anchor.startOf('month').format('MMM D, YYYY')} – ${anchor.endOf('month').format('MMM D, YYYY')}`;
@@ -375,7 +376,7 @@ export default function DTRScreen({ route }) {
         <View style={styles.offlineBanner}>
           <IconButton icon="wifi-off" iconColor="#fff" size={16} style={{ margin: 0, marginRight: 8 }} />
           <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
-            Offline Mode
+            Offline Mode: Showing Cached Data
           </Text>
         </View>
       )}
@@ -589,6 +590,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center', // Centered content
+    justifyContent: 'center',
   },
 });
