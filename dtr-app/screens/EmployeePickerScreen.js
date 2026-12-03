@@ -77,20 +77,13 @@ export default function EmployeePickerScreen({ navigation }) {
     load(true);
   };
 
-  const onRetryConnection = () => {
-    connectingRef.current = true;
-    setError(null);
-    setLoading(true);
-    load(true);
-  };
-
   const renderOfflineBanner = () => {
     if (!isOffline) return null;
     return (
       <View style={styles.offlineBanner}>
         <IconButton icon="wifi-off" iconColor="#fff" size={16} style={{ margin: 0, marginRight: 8 }} />
         <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
-          Offline Mode: Showing Cached Data
+          Offline Mode
         </Text>
       </View>
     );
@@ -138,9 +131,6 @@ export default function EmployeePickerScreen({ navigation }) {
         <Text style={{ marginBottom: 16, color: '#666', textAlign: 'center' }}>
           {error}
         </Text>
-        <Button mode="contained" icon="refresh" onPress={onRetryConnection}>
-          Retry
-        </Button>
       </View>
     );
   }
@@ -239,6 +229,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center', // Centered content
   },
   skeletonSearchbar: {
     flex: 1,

@@ -370,177 +370,178 @@ export default function DTRScreen({ route }) {
   }
 
   return (
-    <ScrollView
-      style={{ flex: 1 }}
-      stickyHeaderIndices={[1]}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-    >
-      <View>
-        {/* Offline Banner placed above the card */}
-        {isOffline && (
-          <View style={styles.offlineBanner}>
-            <IconButton icon="wifi-off" iconColor="#fff" size={16} style={{ margin: 0, marginRight: 8 }} />
-            <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
-              Offline Mode: Showing Cached Data
-            </Text>
-          </View>
-        )}
-
-        <Card style={{ margin: 12 }}>
-          <Card.Title
-            title={`${employee.last.toUpperCase()}, ${employee.first}`}
-            subtitle={`#${employee.employee_number}`}
-          />
-        </Card>
-
-        <SegmentedButtons
-          value={mode}
-          onValueChange={setMode}
-          buttons={[
-            { value: 'week',  label: 'Weekly',  icon: 'calendar-week' },
-            { value: 'month', label: 'Monthly', icon: 'calendar-month' },
-            { value: 'range', label: 'Range',   icon: 'calendar-range' },
-          ]}
-          style={{ marginHorizontal: 12 }}
-        />
-
-        <View style={styles.navRow}>
-          <Button icon="chevron-left" onPress={() => shift(-1)}>Prev</Button>
-
-          <Pressable
-            onPress={openPicker}
-            style={styles.pickerButton}
-            accessibilityRole="button"
-            accessibilityLabel="Pick a date range"
-          >
-            <Text style={styles.rangeLabel}>{rangeLabel}</Text>
-            <IconButton icon="calendar" size={18} style={{ margin: 0 }} />
-          </Pressable>
-
-          <Button icon="chevron-right" onPress={() => shift(1)}>Next</Button>
+    <View style={{ flex: 1 }}>
+      {isOffline && (
+        <View style={styles.offlineBanner}>
+          <IconButton icon="wifi-off" iconColor="#fff" size={16} style={{ margin: 0, marginRight: 8 }} />
+          <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
+            Offline Mode
+          </Text>
         </View>
+      )}
 
-        {mode === 'range' && (
-          <View style={{ flexDirection: 'row', marginHorizontal: 12, marginTop: 4, marginBottom: 4, gap: 8 }}>
-            <Button
-              mode="outlined"
-              icon="share-variant"
-              onPress={onShare}
-              loading={exporting}
-              disabled={exporting || loading || !data}
-              style={{ flex: 1 }}
-            >
-              Share PDF
-            </Button>
-            <Button
-              mode="contained"
-              icon="download"
-              onPress={onDownload}
-              loading={exporting}
-              disabled={exporting || loading || !data}
-              style={{ flex: 1 }}
-            >
-              Download PDF
-            </Button>
-          </View>
-        )}
-
-        <DatePickerModal
-          locale="en"
-          mode="single"
-          visible={pickerOpen}
-          onDismiss={() => setPickerOpen(false)}
-          date={anchor.toDate()}
-          onConfirm={onConfirmSingleDate}
-          saveLabel="Go"
-          label={mode === 'week' ? 'Pick any day in the week' : 'Pick any day in the month'}
-        />
-
-        <DatePickerModal
-          locale="en"
-          mode="range"
-          visible={rangePickerOpen}
-          onDismiss={() => setRangePickerOpen(false)}
-          startDate={range.start.toDate()}
-          endDate={range.end.toDate()}
-          onConfirm={onConfirmRange}
-          saveLabel="Go"
-          label="Select start and end date"
-          startLabel="From"
-          endLabel="To"
-        />
-
-        {loading && <ActivityIndicator style={{ margin: 24 }} />}
-
-        {!loading && data && (
+      <ScrollView
+        style={{ flex: 1 }}
+        stickyHeaderIndices={[1]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      >
+        <View>
           <Card style={{ margin: 12 }}>
-            <Card.Content>
-              <Text variant="labelMedium">TOTAL HOURS</Text>
-              <Text variant="displaySmall" style={{ fontWeight: '700' }}>{totalReg + totalOt}</Text>
-              <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
-                <Text variant="bodySmall" style={{ color: '#2e7d32' }}>Reg: {totalReg}</Text>
-                <Text variant="bodySmall" style={{ color: '#1565c0' }}>OT: {totalOt}</Text>
-              </View>
-            </Card.Content>
+            <Card.Title
+              title={`${employee.last.toUpperCase()}, ${employee.first}`}
+              subtitle={`#${employee.employee_number}`}
+            />
           </Card>
+
+          <SegmentedButtons
+            value={mode}
+            onValueChange={setMode}
+            buttons={[
+              { value: 'week',  label: 'Weekly',  icon: 'calendar-week' },
+              { value: 'month', label: 'Monthly', icon: 'calendar-month' },
+              { value: 'range', label: 'Range',   icon: 'calendar-range' },
+            ]}
+            style={{ marginHorizontal: 12 }}
+          />
+
+          <View style={styles.navRow}>
+            <Button icon="chevron-left" onPress={() => shift(-1)}>Prev</Button>
+
+            <Pressable
+              onPress={openPicker}
+              style={styles.pickerButton}
+              accessibilityRole="button"
+              accessibilityLabel="Pick a date range"
+            >
+              <Text style={styles.rangeLabel}>{rangeLabel}</Text>
+              <IconButton icon="calendar" size={18} style={{ margin: 0 }} />
+            </Pressable>
+
+            <Button icon="chevron-right" onPress={() => shift(1)}>Next</Button>
+          </View>
+
+          {mode === 'range' && (
+            <View style={{ flexDirection: 'row', marginHorizontal: 12, marginTop: 4, marginBottom: 4, gap: 8 }}>
+              <Button
+                mode="outlined"
+                icon="share-variant"
+                onPress={onShare}
+                loading={exporting}
+                disabled={exporting || loading || !data}
+                style={{ flex: 1 }}
+              >
+                Share PDF
+              </Button>
+              <Button
+                mode="contained"
+                icon="download"
+                onPress={onDownload}
+                loading={exporting}
+                disabled={exporting || loading || !data}
+                style={{ flex: 1 }}
+              >
+                Download PDF
+              </Button>
+            </View>
+          )}
+
+          <DatePickerModal
+            locale="en"
+            mode="single"
+            visible={pickerOpen}
+            onDismiss={() => setPickerOpen(false)}
+            date={anchor.toDate()}
+            onConfirm={onConfirmSingleDate}
+            saveLabel="Go"
+            label={mode === 'week' ? 'Pick any day in the week' : 'Pick any day in the month'}
+          />
+
+          <DatePickerModal
+            locale="en"
+            mode="range"
+            visible={rangePickerOpen}
+            onDismiss={() => setRangePickerOpen(false)}
+            startDate={range.start.toDate()}
+            endDate={range.end.toDate()}
+            onConfirm={onConfirmRange}
+            saveLabel="Go"
+            label="Select start and end date"
+            startLabel="From"
+            endLabel="To"
+          />
+
+          {loading && <ActivityIndicator style={{ margin: 24 }} />}
+
+          {!loading && data && (
+            <Card style={{ margin: 12 }}>
+              <Card.Content>
+                <Text variant="labelMedium">TOTAL HOURS</Text>
+                <Text variant="displaySmall" style={{ fontWeight: '700' }}>{totalReg + totalOt}</Text>
+                <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
+                  <Text variant="bodySmall" style={{ color: '#2e7d32' }}>Reg: {totalReg}</Text>
+                  <Text variant="bodySmall" style={{ color: '#1565c0' }}>OT: {totalOt}</Text>
+                </View>
+              </Card.Content>
+            </Card>
+          )}
+        </View>
+
+        {data && !loading && (
+          <View style={styles.stickyHeader}>
+            <DataTable.Header>
+              <DataTable.Title style={[styles.colDate, styles.centerTitle]}>Date</DataTable.Title>
+              <DataTable.Title style={[styles.colIn, styles.centerTitle]}>In</DataTable.Title>
+              <DataTable.Title style={[styles.colOut, styles.centerTitle]}>Out</DataTable.Title>
+              <DataTable.Title style={[styles.colReg, styles.centerTitle]}>Reg</DataTable.Title>
+              <DataTable.Title style={[styles.colOt, styles.centerTitle]}>OT</DataTable.Title>
+            </DataTable.Header>
+          </View>
         )}
-      </View>
 
-      {data && !loading && (
-        <View style={styles.stickyHeader}>
-          <DataTable.Header>
-            <DataTable.Title style={[styles.colDate, styles.centerTitle]}>Date</DataTable.Title>
-            <DataTable.Title style={[styles.colIn, styles.centerTitle]}>In</DataTable.Title>
-            <DataTable.Title style={[styles.colOut, styles.centerTitle]}>Out</DataTable.Title>
-            <DataTable.Title style={[styles.colReg, styles.centerTitle]}>Reg</DataTable.Title>
-            <DataTable.Title style={[styles.colOt, styles.centerTitle]}>OT</DataTable.Title>
-          </DataTable.Header>
-        </View>
-      )}
+        {data && !loading && (
+          <View style={styles.tableWrap}>
+            <DataTable>
+              {data.days.map((item) => {
+                const status = deriveStatus(item);
+                const { reg, ot } = getHours(item);
 
-      {data && !loading && (
-        <View style={styles.tableWrap}>
-          <DataTable>
-            {data.days.map((item) => {
-              const status = deriveStatus(item);
-              const { reg, ot } = getHours(item);
-
-              return (
-                <DataTable.Row
-                  key={item.date}
-                  style={[
-                    styles.row,
-                    {
-                      backgroundColor: status ? STATUS_BG[status] : '#fff',
-                      borderLeftColor: status ? STATUS_COLOR[status] : 'transparent',
-                    },
-                  ]}
-                >
-                  <DataTable.Cell style={[styles.colDate, styles.centerCell]}>
-                    <View style={{ alignItems: 'center' }}>
-                      <Text>{dayjs(item.date).format('MMM D ddd')}</Text>
-                      {status && (
-                        <Text style={{ fontSize: 10, color: STATUS_COLOR[status], fontWeight: '600' }}>
-                          {status.toUpperCase()}
-                        </Text>
-                      )}
-                    </View>
-                  </DataTable.Cell>
-                  <DataTable.Cell style={[styles.colIn, styles.centerCell]}>{fmtTime(item.in)}</DataTable.Cell>
-                  <DataTable.Cell style={[styles.colOut, styles.centerCell]}>{fmtTime(item.out)}</DataTable.Cell>
-                  <DataTable.Cell style={[styles.colReg, styles.centerCell]}>
-                    {reg >= 1 ? reg : '—'}
-                  </DataTable.Cell>
-                  <DataTable.Cell style={[styles.colOt, styles.centerCell]}>
-                    {ot >= 1 ? ot : '—'}
-                  </DataTable.Cell>
-                </DataTable.Row>
-              );
-            })}
-          </DataTable>
-        </View>
-      )}
-    </ScrollView>
+                return (
+                  <DataTable.Row
+                    key={item.date}
+                    style={[
+                      styles.row,
+                      {
+                        backgroundColor: status ? STATUS_BG[status] : '#fff',
+                        borderLeftColor: status ? STATUS_COLOR[status] : 'transparent',
+                      },
+                    ]}
+                  >
+                    <DataTable.Cell style={[styles.colDate, styles.centerCell]}>
+                      <View style={{ alignItems: 'center' }}>
+                        <Text>{dayjs(item.date).format('MMM D ddd')}</Text>
+                        {status && (
+                          <Text style={{ fontSize: 10, color: STATUS_COLOR[status], fontWeight: '600' }}>
+                            {status.toUpperCase()}
+                          </Text>
+                        )}
+                      </View>
+                    </DataTable.Cell>
+                    <DataTable.Cell style={[styles.colIn, styles.centerCell]}>{fmtTime(item.in)}</DataTable.Cell>
+                    <DataTable.Cell style={[styles.colOut, styles.centerCell]}>{fmtTime(item.out)}</DataTable.Cell>
+                    <DataTable.Cell style={[styles.colReg, styles.centerCell]}>
+                      {reg >= 1 ? reg : '—'}
+                    </DataTable.Cell>
+                    <DataTable.Cell style={[styles.colOt, styles.centerCell]}>
+                      {ot >= 1 ? ot : '—'}
+                    </DataTable.Cell>
+                  </DataTable.Row>
+                );
+              })}
+            </DataTable>
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -588,5 +589,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center', // Centered content
   },
 });
