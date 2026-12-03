@@ -4,18 +4,20 @@ import {
   Searchbar, List, ActivityIndicator, Text, Avatar, Button, Chip,
   IconButton,
 } from 'react-native-paper';
+import { useNetInfo } from '@react-native-community/netinfo';
 import { getEmployees } from '../api';
 
 export default function EmployeePickerScreen({ navigation }) {
+  const netInfo = useNetInfo();
+  const isOffline = netInfo.isConnected === false;
+
   const [employees, setEmployees]   = useState([]);
   const [filtered, setFiltered]     = useState([]);
   const [query, setQuery]           = useState('');
   const [loading, setLoading]       = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError]           = useState(null);
-  const [timedOut, setTimedOut]     = useState(false);
 
-  // Single source of truth for "we are still trying to connect"
   const connectingRef = useRef(true);
 
   const load = useCallback((force = false) => {
@@ -26,14 +28,12 @@ export default function EmployeePickerScreen({ navigation }) {
       .then((data) => {
         setEmployees(data);
         setFiltered(data);
-        setTimedOut(false);
         setError(null);
         connectingRef.current = false;
         setLoading(false);
       })
       .catch((err) => {
         console.error('[EmployeePicker]', err);
-        // NEVER surface error while connecting — just stay on skeleton.
         if (connectingRef.current) {
           setLoading(true);
           return;
@@ -51,16 +51,6 @@ export default function EmployeePickerScreen({ navigation }) {
   }, []);
 
   useEffect(() => { load(false); }, [load]);
-
-  // 6-second timer: latches `timedOut` true and keeps it true until
-  // the user presses Retry or a connection succeeds. No auto-retry.
-  useEffect(() => {
-    if (!loading || timedOut) return;
-    const timer = setTimeout(() => {
-      setTimedOut(true);
-    }, 6000);
-    return () => clearTimeout(timer);
-  }, [loading, timedOut]);
 
   useEffect(() => {
     const q = query.trim().toLowerCase();
@@ -87,18 +77,28 @@ export default function EmployeePickerScreen({ navigation }) {
     load(true);
   };
 
-  // Retry: only thing that clears the failed-connection UI.
   const onRetryConnection = () => {
     connectingRef.current = true;
-    setTimedOut(false);
     setError(null);
     setLoading(true);
     load(true);
   };
 
-  // ── Skeleton (always the background while connecting / failed) ──
+  const renderOfflineBanner = () => {
+    if (!isOffline) return null;
+    return (
+      <View style={styles.offlineBanner}>
+        <IconButton icon="wifi-off" iconColor="#fff" size={16} style={{ margin: 0, marginRight: 8 }} />
+        <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
+          Offline Mode: Showing Cached Data
+        </Text>
+      </View>
+    );
+  };
+
   const renderSkeleton = () => (
     <View style={{ flex: 1 }}>
+      {renderOfflineBanner()}
       <View style={styles.searchRow}>
         <View style={styles.skeletonSearchbar} />
         <View style={styles.skeletonIcon} />
@@ -116,37 +116,22 @@ export default function EmployeePickerScreen({ navigation }) {
         </View>
       ))}
       <View style={styles.skeletonLoadingIndicator}>
-        {timedOut ? (
-          <IconButton icon="close-circle" iconColor="#d32f2f" size={24} />
-        ) : (
-          <ActivityIndicator size="small" />
-        )}
-        <Text style={{ marginLeft: 8, color: timedOut ? '#d32f2f' : '#999' }}>
-          {timedOut ? 'Connection failed' : 'Connecting…'}
+        <ActivityIndicator size="small" />
+        <Text style={{ marginLeft: 8, color: '#999' }}>
+          Connecting…
         </Text>
       </View>
-      {timedOut && (
-        <View style={styles.failedOverlay}>
-          <Text style={{ marginBottom: 16, textAlign: 'center', fontSize: 16 }}>
-            Please Connect To Accuform Wi-fi
-          </Text>
-          <Button mode="contained" icon="refresh" onPress={onRetryConnection}>
-            Retry
-          </Button>
-        </View>
-      )}
     </View>
   );
 
-  // ── While connecting (or 6s-failed): skeleton only, error never visible ──
-  if (connectingRef.current || loading || timedOut) {
+  if (connectingRef.current || loading) {
     return renderSkeleton();
   }
 
-  // ── Non-connect error (server returned 500, etc.) ──
   if (error) {
     return (
       <View style={styles.center}>
+        {renderOfflineBanner()}
         <Text style={{ marginBottom: 8, textAlign: 'center' }}>
           Failed to load employees.
         </Text>
@@ -162,6 +147,7 @@ export default function EmployeePickerScreen({ navigation }) {
 
   return (
     <View style={{ flex: 1 }}>
+      {renderOfflineBanner()}
       <View style={styles.searchRow}>
         <Searchbar
           placeholder="Search name or employee #"
@@ -247,7 +233,13 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
     flexDirection: 'row',
   },
-  // ── Skeleton styles ──
+  offlineBanner: {
+    backgroundColor: '#ef6c00',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   skeletonSearchbar: {
     flex: 1,
     height: 48,
@@ -298,10 +290,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: 16,
-  },
-  failedOverlay: {
-    marginTop: 24,
-    alignItems: 'center',
-    paddingHorizontal: 24,
   },
 });

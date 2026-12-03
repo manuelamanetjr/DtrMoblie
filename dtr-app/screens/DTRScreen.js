@@ -11,6 +11,7 @@ import {
   IconButton,
 } from 'react-native-paper';
 import { DatePickerModal } from 'react-native-paper-dates';
+import { useNetInfo } from '@react-native-community/netinfo';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import { getDTRWeek, getDTRMonth, getDTRRange } from '../api';
@@ -49,36 +50,29 @@ const deriveStatus = (item) => {
   const itemDate = dayjs(item.date);
   const today = dayjs().startOf('day');
   
-  // 1. If the date is strictly in the future, leave it blank
-  if (itemDate.isAfter(today, 'day')) {
-    return null;
-  }
+  if (itemDate.isAfter(today, 'day')) return null;
 
   const isSunday = itemDate.day() === 0;
   const hasIn = !!item.in;
   const hasOut = !!item.out;
   const hrs = Number(item.hours) || 0;
   
-  // 2. No punches
   if (!hasIn || !hasOut || hrs <= 0) {
     return isSunday ? null : 'absent';
   }
   
-  // 3. Has punches
   if (isSunday) return 'overtime';
   if (hrs >= OVERTIME_HOURS) return 'overtime';
   if (hrs >= STANDARD_HOURS) return 'complete';
   return 'undertime';
 };
 
-// Calculate regular hours and overtime based on 3:00 PM shift end
 const getHours = (item) => {
   const isSunday = dayjs(item.date).day() === 0;
   let reg = Number(item.hours) || 0;
   let ot = 0;
 
   if (isSunday) {
-    // All hours rendered on a Sunday count as Overtime
     ot = Math.floor(reg);
     reg = 0;
   } else if (item.out) {
@@ -89,29 +83,24 @@ const getHours = (item) => {
     if (inT.isValid() && outT.isValid() && outT.isAfter(shiftEnd)) {
       const otStart = inT.isAfter(shiftEnd) ? inT : shiftEnd;
       const rawOt = outT.diff(otStart, 'hour', true);
-      
-      // Floor the OT first, THEN subtract it from regular hours
       ot = Math.floor(rawOt); 
       reg = reg - ot;         
     }
   }
 
   return {
-    reg: Math.max(0, Math.floor(reg)), // Floored to nearest whole number
+    reg: Math.max(0, Math.floor(reg)),
     ot: ot,
   };
 };
 
-// ── PDF HTML Generator ──────────────────────────────────────
 function generatePdfHtml(days, employee) {
-  // 1. Filter out dates that have neither IN nor OUT
   const validDays = days.filter(d => d.in || d.out);
   const sortedDays = [...validDays].sort((a, b) => a.date.localeCompare(b.date));
 
   const ROWS_PER_COL = 47;
   const MAX_COLS_PER_PAGE = 3;
-  const ITEMS_PER_PAGE = ROWS_PER_COL * MAX_COLS_PER_PAGE; // 141
-  
+  const ITEMS_PER_PAGE = ROWS_PER_COL * MAX_COLS_PER_PAGE;
   const totalPages = Math.ceil(sortedDays.length / ITEMS_PER_PAGE) || 1;
 
   let html = `
@@ -120,48 +109,17 @@ function generatePdfHtml(days, employee) {
         <style>
           @page { margin: 15px; }
           body { font-family: Helvetica, Arial, sans-serif; font-size: 11px; margin: 0; padding: 0; }
-          
-          .page {
-            display: flex;
-            flex-direction: column;
-            min-height: 97vh;
-            page-break-after: always;
-            box-sizing: border-box;
-          }
-          .page:last-child {
-            page-break-after: auto;
-          }
-          
-          .header-container {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-end;
-            margin-bottom: 15px;
-          }
+          .page { display: flex; flex-direction: column; min-height: 97vh; page-break-after: always; box-sizing: border-box; }
+          .page:last-child { page-break-after: auto; }
+          .header-container { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 15px; }
           h1 { font-size: 14px; margin: 0; text-transform: uppercase; }
           .date-generated { font-size: 11px; }
-          
-          .columns-wrapper {
-            display: flex;
-            flex-direction: row;
-            justify-content: flex-start;
-            gap: 15px;
-            flex: 1;
-          }
-          
-          .column {
-            width: 32%;
-          }
-          
+          .columns-wrapper { display: flex; flex-direction: row; justify-content: flex-start; gap: 15px; flex: 1; }
+          .column { width: 32%; }
           table { border-collapse: collapse; width: 100%; }
           th, td { border: 1px solid #000; padding: 2px 4px; text-align: left; font-size: 11px; }
           th { font-weight: bold; text-transform: uppercase; }
-          
-          .signatures {
-            margin-top: 30px;
-            padding-bottom: 10px;
-            page-break-inside: avoid;
-          }
+          .signatures { margin-top: 30px; padding-bottom: 10px; page-break-inside: avoid; }
           .sig-line { margin-bottom: 20px; font-size: 12px; }
         </style>
       </head>
@@ -176,7 +134,6 @@ function generatePdfHtml(days, employee) {
     if (colsNeeded === 0) colsNeeded = 1;
 
     html += `<div class="page">`;
-    
     html += `
       <div class="header-container">
         <h1>${employee.last.toUpperCase()}, ${employee.first}</h1>
@@ -189,10 +146,7 @@ function generatePdfHtml(days, employee) {
       const colStart = c * ROWS_PER_COL;
       const colItems = pageItems.slice(colStart, colStart + ROWS_PER_COL);
 
-      html += `<div class="column">
-        <table>
-          <tr><th>DATE</th><th>IN</th><th>OUT</th></tr>`;
-
+      html += `<div class="column"><table><tr><th>DATE</th><th>IN</th><th>OUT</th></tr>`;
       colItems.forEach(d => {
         html += `
           <tr>
@@ -202,11 +156,10 @@ function generatePdfHtml(days, employee) {
           </tr>
         `;
       });
-
       html += `</table></div>`;
     }
 
-    html += `</div>`; // close columns-wrapper
+    html += `</div>`;
 
     if (p === totalPages - 1) {
       html += `
@@ -216,8 +169,7 @@ function generatePdfHtml(days, employee) {
         </div>
       `;
     }
-
-    html += `</div>`; // close page
+    html += `</div>`;
   }
 
   html += `</body></html>`;
@@ -226,6 +178,8 @@ function generatePdfHtml(days, employee) {
 
 export default function DTRScreen({ route }) {
   const { employee } = route.params;
+  const netInfo = useNetInfo();
+  const isOffline = netInfo.isConnected === false;
 
   const [mode, setMode] = useState('week');
   const [anchor, setAnchor] = useState(dayjs());
@@ -317,23 +271,18 @@ export default function DTRScreen({ route }) {
     else setPickerOpen(true);
   };
 
-  // ── PDF Generation ────────────────────────────────────────
   const generatePdfBase64 = async () => {
     if (!data?.days?.length) {
       Alert.alert('Nothing to export', 'No DTR data for this range.');
       return null;
     }
-
     const html = generatePdfHtml(data.days, employee);
     const { base64 } = await Print.printToFileAsync({ html, base64: true });
-
     const safeName = `${employee.last}_${employee.first}_${data.range.start}_to_${data.range.end}`
       .replace(/[^a-z0-9_\-]/gi, '_');
-
     return { base64, fileName: `${safeName}.pdf` };
   };
 
-  // ── Share Handler ─────────────────────────────────────────
   const onShare = async () => {
     try {
       setExporting(true);
@@ -362,7 +311,6 @@ export default function DTRScreen({ route }) {
     }
   };
 
-  // ── Download Handler ──────────────────────────────────────
   const onDownload = async () => {
     if (Platform.OS !== 'android') {
       Alert.alert('Not Supported', 'Direct download is only available on Android. Use Share on iOS.');
@@ -375,7 +323,6 @@ export default function DTRScreen({ route }) {
       if (!pdf) return;
 
       const SAF = FileSystemLegacy.StorageAccessFramework;
-
       const permissions = await SAF.requestDirectoryPermissionsAsync(
         SAF.getUriForDirectoryInRoot('Download')
       );
@@ -412,7 +359,6 @@ export default function DTRScreen({ route }) {
     return `${range.start.format('MMM D, YYYY')} – ${range.end.format('MMM D, YYYY')}`;
   })();
 
-  // Calculate Totals for Summary Card
   let totalReg = 0;
   let totalOt = 0;
   if (data?.days) {
@@ -429,8 +375,17 @@ export default function DTRScreen({ route }) {
       stickyHeaderIndices={[1]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
-      {/* Child 0: Top Controls */}
       <View>
+        {/* Offline Banner placed above the card */}
+        {isOffline && (
+          <View style={styles.offlineBanner}>
+            <IconButton icon="wifi-off" iconColor="#fff" size={16} style={{ margin: 0, marginRight: 8 }} />
+            <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
+              Offline Mode: Showing Cached Data
+            </Text>
+          </View>
+        )}
+
         <Card style={{ margin: 12 }}>
           <Card.Title
             title={`${employee.last.toUpperCase()}, ${employee.first}`}
@@ -531,7 +486,6 @@ export default function DTRScreen({ route }) {
         )}
       </View>
 
-      {/* Child 1: Sticky Table Header */}
       {data && !loading && (
         <View style={styles.stickyHeader}>
           <DataTable.Header>
@@ -544,7 +498,6 @@ export default function DTRScreen({ route }) {
         </View>
       )}
 
-      {/* Child 2: Table Rows */}
       {data && !loading && (
         <View style={styles.tableWrap}>
           <DataTable>
@@ -628,4 +581,12 @@ const styles = StyleSheet.create({
 
   centerTitle: { justifyContent: 'center', alignItems: 'center' },
   centerCell:  { justifyContent: 'center', alignItems: 'center' },
+
+  offlineBanner: {
+    backgroundColor: '#ef6c00',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
 });
