@@ -37,7 +37,6 @@ const STATUS_BG = {
   absent: '#ffebee',
 };
 
-// Monday = 1, Sunday = 0. Formula subtracts days to get to Monday.
 const startOfMondayWeek = (d) => d.subtract((d.day() + 6) % 7, 'day');
 const endOfMondayWeek   = (d) => d.add(6 - ((d.day() + 6) % 7), 'day');
 
@@ -89,8 +88,15 @@ const getHours = (item) => {
     }
   }
 
+  // Apply conditional rounding: >= 8 gets floored, < 8 keeps decimals
+  if (reg >= 8) {
+    reg = Math.floor(reg);
+  } else {
+    reg = Math.round(reg * 100) / 100;
+  }
+
   return {
-    reg: Math.max(0, Math.floor(reg)),
+    reg: Math.max(0, reg),
     ot: ot,
   };
 };
@@ -253,7 +259,7 @@ export default function DTRScreen({ route }) {
     const picked = dayjs(params.date);
     setAnchor(
       mode === 'week'
-        ? picked.subtract((picked.day() + 6) % 7, 'day') // Snap to Monday
+        ? picked.subtract((picked.day() + 6) % 7, 'day')
         : picked.startOf('month'),
     );
   };
