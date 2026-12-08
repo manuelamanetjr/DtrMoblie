@@ -6,6 +6,7 @@ import {
 } from 'react-native-paper';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { getEmployees } from '../api';
+import { getCached } from '../cache';
 
 export default function EmployeePickerScreen({ navigation }) {
   const netInfo = useNetInfo();
@@ -20,9 +21,26 @@ export default function EmployeePickerScreen({ navigation }) {
 
   const connectingRef = useRef(true);
 
-  const load = useCallback((force = false) => {
+  const load = useCallback(async (force = false) => {
     if (!force) setLoading(true);
     setError(null);
+
+    if (isOffline) {
+      try {
+        const cached = await getCached('employees', Infinity);
+        if (cached) {
+          setEmployees(cached);
+          setFiltered(cached);
+          setError(null);
+          connectingRef.current = false;
+        }
+      } catch (e) {
+        console.warn('Cache read error', e);
+      }
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
 
     return getEmployees({ force })
       .then((data) => {
@@ -48,7 +66,7 @@ export default function EmployeePickerScreen({ navigation }) {
       .finally(() => {
         setRefreshing(false);
       });
-  }, []);
+  }, [isOffline]);
 
   useEffect(() => { load(false); }, [load]);
 
@@ -229,7 +247,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center', // Centered content
+    justifyContent: 'center',
   },
   skeletonSearchbar: {
     flex: 1,

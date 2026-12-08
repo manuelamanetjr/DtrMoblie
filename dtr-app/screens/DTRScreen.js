@@ -15,6 +15,7 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import { getDTRWeek, getDTRMonth, getDTRRange } from '../api';
+import { getCached } from '../cache';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystemLegacy from 'expo-file-system/legacy';
@@ -88,7 +89,6 @@ const getHours = (item) => {
     }
   }
 
-  // Apply conditional rounding: >= 8 gets floored, < 8 keeps decimals
   if (reg >= 8) {
     reg = Math.floor(reg);
   } else {
@@ -204,21 +204,39 @@ export default function DTRScreen({ route }) {
   const [rangePickerOpen, setRangePickerOpen] = useState(false);
 
   const load = useCallback(
-    (force = false) => {
+    async (force = false) => {
       if (!force) setLoading(true);
 
+      let cacheKey;
       let fn;
       if (mode === 'week') {
+        cacheKey = `dtr:week:${employee.employee_number}:${anchor.format('YYYY-MM-DD')}`;
         fn = getDTRWeek(employee.employee_number, anchor.format('YYYY-MM-DD'), { force });
       } else if (mode === 'month') {
+        cacheKey = `dtr:month:${employee.employee_number}:${anchor.year()}-${anchor.month() + 1}`;
         fn = getDTRMonth(employee.employee_number, anchor.year(), anchor.month() + 1, { force });
       } else {
+        cacheKey = `dtr:range:${employee.employee_number}:${range.start.format('YYYY-MM-DD')}:${range.end.format('YYYY-MM-DD')}`;
         fn = getDTRRange(
           employee.employee_number,
           range.start.format('YYYY-MM-DD'),
           range.end.format('YYYY-MM-DD'),
           { force },
         );
+      }
+
+      if (isOffline) {
+        try {
+          const cached = await getCached(cacheKey, Infinity);
+          if (cached) {
+            setData(cached);
+          }
+        } catch (e) {
+          console.warn('Cache error', e);
+        }
+        setLoading(false);
+        setRefreshing(false);
+        return;
       }
 
       return fn
@@ -229,7 +247,7 @@ export default function DTRScreen({ route }) {
           setRefreshing(false);
         });
     },
-    [mode, anchor, range, employee.employee_number],
+    [mode, anchor, range, employee.employee_number, isOffline],
   );
 
   useEffect(() => {
@@ -382,7 +400,7 @@ export default function DTRScreen({ route }) {
         <View style={styles.offlineBanner}>
           <IconButton icon="wifi-off" iconColor="#fff" size={16} style={{ margin: 0, marginRight: 8 }} />
           <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
-            Offline Mode: Showing Cached Data
+            Offline Mode
           </Text>
         </View>
       )}
