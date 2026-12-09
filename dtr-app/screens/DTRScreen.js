@@ -501,10 +501,10 @@ export default function DTRScreen({ route }) {
             <Card style={{ margin: 12 }}>
               <Card.Content>
                 <Text variant="labelMedium">TOTAL HOURS</Text>
-                <Text variant="displaySmall" style={{ fontWeight: '700' }}>{totalReg + totalOt}</Text>
+                <Text variant="displaySmall" style={{ fontWeight: '700' }}>{Number((totalReg + totalOt).toFixed(2))}</Text>
                 <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
-                  <Text variant="bodySmall" style={{ color: '#2e7d32' }}>Reg: {totalReg}</Text>
-                  <Text variant="bodySmall" style={{ color: '#1565c0' }}>OT: {totalOt}</Text>
+                  <Text variant="bodySmall" style={{ color: '#2e7d32' }}>Reg: {Number(totalReg.toFixed(2))}</Text>
+                  <Text variant="bodySmall" style={{ color: '#1565c0' }}>OT: {Number(totalOt.toFixed(2))}</Text>
                 </View>
               </Card.Content>
             </Card>
