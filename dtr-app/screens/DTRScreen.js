@@ -19,6 +19,7 @@ import { getCached } from '../cache';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystemLegacy from 'expo-file-system/legacy';
+import { Asset } from 'expo-asset';
 
 dayjs.extend(customParseFormat);
 
@@ -101,11 +102,28 @@ const getHours = (item) => {
   };
 };
 
-function generatePdfHtml(days, employee) {
+// Helper to load logo as base64
+async function getLogoBase64() {
+  try {
+    const asset = Asset.fromModule(require('../assets/logo.png'));
+    await asset.downloadAsync();
+    if (asset.localUri) {
+      const base64 = await FileSystemLegacy.readAsStringAsync(asset.localUri, {
+        encoding: FileSystemLegacy.EncodingType.Base64,
+      });
+      return `data:image/png;base64,${base64}`;
+    }
+  } catch (error) {
+    console.warn('Logo load failed:', error);
+  }
+  return null;
+}
+
+function generatePdfHtml(days, employee, logoBase64) {
   const validDays = days.filter(d => d.in || d.out);
   const sortedDays = [...validDays].sort((a, b) => a.date.localeCompare(b.date));
 
-  const ROWS_PER_COL = 47;
+  const ROWS_PER_COL = 45;
   const MAX_COLS_PER_PAGE = 3;
   const ITEMS_PER_PAGE = ROWS_PER_COL * MAX_COLS_PER_PAGE;
   const totalPages = Math.ceil(sortedDays.length / ITEMS_PER_PAGE) || 1;
@@ -116,17 +134,27 @@ function generatePdfHtml(days, employee) {
         <style>
           @page { margin: 15px; }
           body { font-family: Helvetica, Arial, sans-serif; font-size: 11px; margin: 0; padding: 0; }
+          
+          /* Ensure the page fills the view and items stack vertically */
           .page { display: flex; flex-direction: column; min-height: 97vh; page-break-after: always; box-sizing: border-box; }
           .page:last-child { page-break-after: auto; }
+          
+          .logo-container { text-align: center; margin-bottom: 10px; }
+          .logo-container img { max-height: 75px; max-width: 200px; object-fit: contain; }
+          
           .header-container { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 15px; }
           h1 { font-size: 14px; margin: 0; text-transform: uppercase; }
           .date-generated { font-size: 11px; }
+          
+          /* Table container expands to fill available space */
           .columns-wrapper { display: flex; flex-direction: row; justify-content: flex-start; gap: 15px; flex: 1; }
           .column { width: 32%; }
           table { border-collapse: collapse; width: 100%; }
           th, td { border: 1px solid #000; padding: 2px 4px; text-align: left; font-size: 11px; }
           th { font-weight: bold; text-transform: uppercase; }
-          .signatures { margin-top: 30px; padding-bottom: 10px; page-break-inside: avoid; }
+          
+          /* Force signatures to the very bottom of the page */
+          .signatures { margin-top: auto; padding-top: 20px; padding-bottom: 10px; page-break-inside: avoid; }
           .sig-line { margin-bottom: 20px; font-size: 12px; }
         </style>
       </head>
@@ -141,6 +169,16 @@ function generatePdfHtml(days, employee) {
     if (colsNeeded === 0) colsNeeded = 1;
 
     html += `<div class="page">`;
+    
+    // Add logo only on the first page
+    if (p === 0 && logoBase64) {
+      html += `
+        <div class="logo-container">
+          <img src="${logoBase64}" alt="Company Logo" />
+        </div>
+      `;
+    }
+
     html += `
       <div class="header-container">
         <h1>${employee.last.toUpperCase()}, ${employee.first}</h1>
@@ -301,7 +339,10 @@ export default function DTRScreen({ route }) {
       Alert.alert('Nothing to export', 'No DTR data for this range.');
       return null;
     }
-    const html = generatePdfHtml(data.days, employee);
+    
+    const logoBase64 = await getLogoBase64();
+    const html = generatePdfHtml(data.days, employee, logoBase64);
+    
     const { base64 } = await Print.printToFileAsync({ html, base64: true });
     const safeName = `${employee.last}_${employee.first}_${data.range.start}_to_${data.range.end}`
       .replace(/[^a-z0-9_\-]/gi, '_');
