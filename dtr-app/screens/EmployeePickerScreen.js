@@ -25,7 +25,8 @@ export default function EmployeePickerScreen({ navigation }) {
     if (!force) setLoading(true);
     setError(null);
 
-    if (isOffline) {
+    // 1. Always try cache first (unless forcing a refresh)
+    if (!force) {
       try {
         const cached = await getCached('employees', Infinity);
         if (cached) {
@@ -33,40 +34,56 @@ export default function EmployeePickerScreen({ navigation }) {
           setFiltered(cached);
           setError(null);
           connectingRef.current = false;
+          setLoading(false);
+          setRefreshing(false);
+          return; // Stop here, do not query backend
         }
       } catch (e) {
         console.warn('Cache read error', e);
       }
-      setLoading(false);
-      setRefreshing(false);
-      return;
     }
 
-    return getEmployees({ force })
-      .then((data) => {
-        setEmployees(data);
-        setFiltered(data);
-        setError(null);
-        connectingRef.current = false;
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error('[EmployeePicker]', err);
-        if (connectingRef.current) {
-          setLoading(true);
+    // 2. If no cache or forcing, query backend
+    try {
+      const data = await getEmployees({ force });
+      setEmployees(data);
+      setFiltered(data);
+      setError(null);
+      connectingRef.current = false;
+      setLoading(false);
+    } catch (err) {
+      console.error('[EmployeePicker]', err);
+      
+      // 3. Fallback: try cache again if network fails
+      try {
+        const cached = await getCached('employees', Infinity);
+        if (cached) {
+          setEmployees(cached);
+          setFiltered(cached);
+          setError(null);
+          connectingRef.current = false;
+          setLoading(false);
           return;
         }
-        setError(
-          err?.response?.data?.error ||
-          err?.message ||
-          'Could not load employees'
-        );
-        setLoading(false);
-      })
-      .finally(() => {
-        setRefreshing(false);
-      });
-  }, [isOffline]);
+      } catch (e) {
+        console.warn('Cache fallback error', e);
+      }
+
+      // 4. No cache and network failed -> show error
+      if (connectingRef.current) {
+        setLoading(true);
+        return;
+      }
+      setError(
+        err?.response?.data?.error ||
+        err?.message ||
+        'Could not load employees'
+      );
+      setLoading(false);
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => { load(false); }, [load]);
 
@@ -86,13 +103,13 @@ export default function EmployeePickerScreen({ navigation }) {
 
   const onRefresh = () => {
     setRefreshing(true);
-    load(true);
+    load(true); // Force refresh
   };
 
   const onForceRefreshPress = () => {
     if (refreshing) return;
     setRefreshing(true);
-    load(true);
+    load(true); // Force refresh
   };
 
   const renderOfflineBanner = () => {

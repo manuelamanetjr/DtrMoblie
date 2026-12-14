@@ -135,7 +135,6 @@ function generatePdfHtml(days, employee, logoBase64) {
           @page { margin: 15px; }
           body { font-family: Helvetica, Arial, sans-serif; font-size: 11px; margin: 0; padding: 0; }
           
-          /* Ensure the page fills the view and items stack vertically */
           .page { display: flex; flex-direction: column; min-height: 97vh; page-break-after: always; box-sizing: border-box; }
           .page:last-child { page-break-after: auto; }
           
@@ -146,14 +145,12 @@ function generatePdfHtml(days, employee, logoBase64) {
           h1 { font-size: 14px; margin: 0; text-transform: uppercase; }
           .date-generated { font-size: 11px; }
           
-          /* Table container expands to fill available space */
           .columns-wrapper { display: flex; flex-direction: row; justify-content: flex-start; gap: 15px; flex: 1; }
           .column { width: 32%; }
           table { border-collapse: collapse; width: 100%; }
           th, td { border: 1px solid #000; padding: 2px 4px; text-align: left; font-size: 11px; }
           th { font-weight: bold; text-transform: uppercase; }
           
-          /* Force signatures to the very bottom of the page */
           .signatures { margin-top: auto; padding-top: 20px; padding-bottom: 10px; page-break-inside: avoid; }
           .sig-line { margin-bottom: 20px; font-size: 12px; }
         </style>
@@ -170,7 +167,6 @@ function generatePdfHtml(days, employee, logoBase64) {
 
     html += `<div class="page">`;
     
-    // Add logo only on the first page
     if (p === 0 && logoBase64) {
       html += `
         <div class="logo-container">
@@ -246,16 +242,16 @@ export default function DTRScreen({ route }) {
       if (!force) setLoading(true);
 
       let cacheKey;
-      let fn;
+      let fetchFn;
       if (mode === 'week') {
         cacheKey = `dtr:week:${employee.employee_number}:${anchor.format('YYYY-MM-DD')}`;
-        fn = getDTRWeek(employee.employee_number, anchor.format('YYYY-MM-DD'), { force });
+        fetchFn = () => getDTRWeek(employee.employee_number, anchor.format('YYYY-MM-DD'), { force });
       } else if (mode === 'month') {
         cacheKey = `dtr:month:${employee.employee_number}:${anchor.year()}-${anchor.month() + 1}`;
-        fn = getDTRMonth(employee.employee_number, anchor.year(), anchor.month() + 1, { force });
+        fetchFn = () => getDTRMonth(employee.employee_number, anchor.year(), anchor.month() + 1, { force });
       } else {
         cacheKey = `dtr:range:${employee.employee_number}:${range.start.format('YYYY-MM-DD')}:${range.end.format('YYYY-MM-DD')}`;
-        fn = getDTRRange(
+        fetchFn = () => getDTRRange(
           employee.employee_number,
           range.start.format('YYYY-MM-DD'),
           range.end.format('YYYY-MM-DD'),
@@ -263,29 +259,44 @@ export default function DTRScreen({ route }) {
         );
       }
 
-      if (isOffline) {
+      // 1. Always try cache first (unless forcing a refresh)
+      if (!force) {
         try {
           const cached = await getCached(cacheKey, Infinity);
           if (cached) {
             setData(cached);
+            setLoading(false);
+            setRefreshing(false);
+            return; // Stop here, do not query backend
           }
         } catch (e) {
           console.warn('Cache error', e);
         }
-        setLoading(false);
-        setRefreshing(false);
-        return;
       }
 
-      return fn
-        .then(setData)
-        .catch((err) => console.warn('[DTRScreen]', err?.message))
-        .finally(() => {
-          setLoading(false);
-          setRefreshing(false);
-        });
+      // 2. If no cache or forcing, query backend
+      try {
+        const result = await fetchFn();
+        setData(result);
+      } catch (err) {
+        console.warn('[DTRScreen]', err?.message);
+        
+        // 3. Fallback: try cache again if network fails
+        try {
+          const cached = await getCached(cacheKey, Infinity);
+          if (cached) {
+            setData(cached);
+            return;
+          }
+        } catch (e) {
+          console.warn('Cache fallback error', e);
+        }
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
     },
-    [mode, anchor, range, employee.employee_number, isOffline],
+    [mode, anchor, range, employee.employee_number],
   );
 
   useEffect(() => {
@@ -294,7 +305,7 @@ export default function DTRScreen({ route }) {
 
   const onRefresh = () => {
     setRefreshing(true);
-    load(true);
+    load(true); // Force refresh
   };
 
   const shift = (delta) => {
