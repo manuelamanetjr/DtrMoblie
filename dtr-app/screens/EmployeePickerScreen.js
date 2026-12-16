@@ -5,8 +5,30 @@ import {
   IconButton,
 } from 'react-native-paper';
 import { useNetInfo } from '@react-native-community/netinfo';
+import dayjs from 'dayjs';
 import { getEmployees } from '../api';
-import { getCached } from '../cache';
+import { getCachedWithMeta } from '../cache';
+
+// ── Relative time formatter (Messenger-style) ───────────────
+function formatRelativeTime(ts) {
+  if (!ts) return '';
+  const now = dayjs();
+  const then = dayjs(ts);
+
+  if (now.isSame(then, 'day')) {
+    const diffMin = now.diff(then, 'minute');
+    if (diffMin < 1) return 'Just now';
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = now.diff(then, 'hour');
+    return `${diffHr}h ago`;
+  }
+
+  if (now.subtract(1, 'day').isSame(then, 'day')) {
+    return 'Yesterday';
+  }
+
+  return then.format('MMM D, YYYY');
+}
 
 export default function EmployeePickerScreen({ navigation }) {
   const netInfo = useNetInfo();
@@ -18,6 +40,7 @@ export default function EmployeePickerScreen({ navigation }) {
   const [loading, setLoading]       = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError]           = useState(null);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
   const connectingRef = useRef(true);
 
@@ -25,41 +48,41 @@ export default function EmployeePickerScreen({ navigation }) {
     if (!force) setLoading(true);
     setError(null);
 
-    // 1. Always try cache first (unless forcing a refresh)
     if (!force) {
       try {
-        const cached = await getCached('employees', Infinity);
+        const cached = await getCachedWithMeta('employees', Infinity);
         if (cached) {
-          setEmployees(cached);
-          setFiltered(cached);
+          setEmployees(cached.data);
+          setFiltered(cached.data);
+          setLastUpdated(cached.savedAt);
           setError(null);
           connectingRef.current = false;
           setLoading(false);
           setRefreshing(false);
-          return; // Stop here, do not query backend
+          return;
         }
       } catch (e) {
         console.warn('Cache read error', e);
       }
     }
 
-    // 2. If no cache or forcing, query backend
     try {
       const data = await getEmployees({ force });
       setEmployees(data);
       setFiltered(data);
+      setLastUpdated(Date.now());
       setError(null);
       connectingRef.current = false;
       setLoading(false);
     } catch (err) {
       console.error('[EmployeePicker]', err);
-      
-      // 3. Fallback: try cache again if network fails
+
       try {
-        const cached = await getCached('employees', Infinity);
+        const cached = await getCachedWithMeta('employees', Infinity);
         if (cached) {
-          setEmployees(cached);
-          setFiltered(cached);
+          setEmployees(cached.data);
+          setFiltered(cached.data);
+          setLastUpdated(cached.savedAt);
           setError(null);
           connectingRef.current = false;
           setLoading(false);
@@ -69,7 +92,6 @@ export default function EmployeePickerScreen({ navigation }) {
         console.warn('Cache fallback error', e);
       }
 
-      // 4. No cache and network failed -> show error
       if (connectingRef.current) {
         setLoading(true);
         return;
@@ -103,13 +125,13 @@ export default function EmployeePickerScreen({ navigation }) {
 
   const onRefresh = () => {
     setRefreshing(true);
-    load(true); // Force refresh
+    load(true);
   };
 
   const onForceRefreshPress = () => {
     if (refreshing) return;
     setRefreshing(true);
-    load(true); // Force refresh
+    load(true);
   };
 
   const renderOfflineBanner = () => {
@@ -193,6 +215,11 @@ export default function EmployeePickerScreen({ navigation }) {
         <Chip compact icon="account-multiple">
           {filtered.length} employee{filtered.length === 1 ? '' : 's'}
         </Chip>
+        {lastUpdated && (
+          <Text style={styles.updatedText}>
+            Updated {formatRelativeTime(lastUpdated)}
+          </Text>
+        )}
       </View>
 
       <FlatList
@@ -257,6 +284,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingBottom: 4,
     flexDirection: 'row',
+    alignItems: 'center',
+  },
+  updatedText: {
+    marginLeft: 8,
+    color: '#999',
+    fontSize: 11,
   },
   offlineBanner: {
     backgroundColor: '#ef6c00',

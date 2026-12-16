@@ -15,13 +15,14 @@ const mem = new Map();
 // Default: a week/month DTR cache is valid for 5 minutes.
 export const DEFAULT_TTL_MS = 5 * 60 * 1000;
 
-// ─── Read ────────────────────────────────────────────────────
-// Returns the cached data if fresh, otherwise null.
-export async function getCached(key, ttlMs = DEFAULT_TTL_MS) {
+// ─── Read (with metadata) ───────────────────────────────────
+// Returns the full entry { data, savedAt } if fresh, otherwise null.
+// Callers that only need the data can use `getCached` below.
+export async function getCachedWithMeta(key, ttlMs = DEFAULT_TTL_MS) {
   // Memory hit?
   const memEntry = mem.get(key);
   if (memEntry && Date.now() - memEntry.savedAt < ttlMs) {
-    return memEntry.data;
+    return memEntry;
   }
 
   // Storage hit?
@@ -31,7 +32,7 @@ export async function getCached(key, ttlMs = DEFAULT_TTL_MS) {
       const parsed = JSON.parse(raw); // { data, savedAt }
       if (parsed && Date.now() - parsed.savedAt < ttlMs) {
         mem.set(key, parsed);          // promote to memory
-        return parsed.data;
+        return parsed;
       }
       // Stale → clear it
       await AsyncStorage.removeItem(PREFIX + key);
@@ -42,6 +43,13 @@ export async function getCached(key, ttlMs = DEFAULT_TTL_MS) {
 
   if (memEntry) mem.delete(key);       // drop stale memory entry
   return null;
+}
+
+// ─── Read (data only) ───────────────────────────────────────
+// Returns the cached data if fresh, otherwise null.
+export async function getCached(key, ttlMs = DEFAULT_TTL_MS) {
+  const entry = await getCachedWithMeta(key, ttlMs);
+  return entry ? entry.data : null;
 }
 
 // ─── Write ───────────────────────────────────────────────────

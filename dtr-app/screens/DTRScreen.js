@@ -15,7 +15,7 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import { getDTRWeek, getDTRMonth, getDTRRange } from '../api';
-import { getCached } from '../cache';
+import { getCachedWithMeta } from '../cache';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystemLegacy from 'expo-file-system/legacy';
@@ -48,21 +48,42 @@ const fmtTime = (t) => {
   return parsed.isValid() ? parsed.format('h:mm A') : t;
 };
 
+// ── Relative time formatter (Messenger-style) ───────────────
+function formatRelativeTime(ts) {
+  if (!ts) return '';
+  const now = dayjs();
+  const then = dayjs(ts);
+
+  if (now.isSame(then, 'day')) {
+    const diffMin = now.diff(then, 'minute');
+    if (diffMin < 1) return 'Just now';
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = now.diff(then, 'hour');
+    return `${diffHr}h ago`;
+  }
+
+  if (now.subtract(1, 'day').isSame(then, 'day')) {
+    return 'Yesterday';
+  }
+
+  return then.format('MMM D, YYYY');
+}
+
 const deriveStatus = (item) => {
   const itemDate = dayjs(item.date);
   const today = dayjs().startOf('day');
-  
+
   if (itemDate.isAfter(today, 'day')) return null;
 
   const isSunday = itemDate.day() === 0;
   const hasIn = !!item.in;
   const hasOut = !!item.out;
   const hrs = Number(item.hours) || 0;
-  
+
   if (!hasIn || !hasOut || hrs <= 0) {
     return isSunday ? null : 'absent';
   }
-  
+
   if (isSunday) return 'overtime';
   if (hrs >= OVERTIME_HOURS) return 'overtime';
   if (hrs >= STANDARD_HOURS) return 'complete';
@@ -81,12 +102,12 @@ const getHours = (item) => {
     const inT = dayjs(`2000-01-01 ${item.in}`);
     const outT = dayjs(`2000-01-01 ${item.out}`);
     const shiftEnd = dayjs('2000-01-01 15:00:00');
-    
+
     if (inT.isValid() && outT.isValid() && outT.isAfter(shiftEnd)) {
       const otStart = inT.isAfter(shiftEnd) ? inT : shiftEnd;
       const rawOt = outT.diff(otStart, 'hour', true);
-      ot = Math.floor(rawOt); 
-      reg = reg - ot;         
+      ot = Math.floor(rawOt);
+      reg = reg - ot;
     }
   }
 
@@ -102,7 +123,6 @@ const getHours = (item) => {
   };
 };
 
-// Helper to load logo as base64
 async function getLogoBase64() {
   try {
     const asset = Asset.fromModule(require('../assets/logo.png'));
@@ -134,23 +154,18 @@ function generatePdfHtml(days, employee, logoBase64) {
         <style>
           @page { margin: 15px; }
           body { font-family: Helvetica, Arial, sans-serif; font-size: 11px; margin: 0; padding: 0; }
-          
           .page { display: flex; flex-direction: column; min-height: 97vh; page-break-after: always; box-sizing: border-box; }
           .page:last-child { page-break-after: auto; }
-          
           .logo-container { text-align: center; margin-bottom: 10px; }
           .logo-container img { max-height: 75px; max-width: 200px; object-fit: contain; }
-          
           .header-container { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 15px; }
           h1 { font-size: 14px; margin: 0; text-transform: uppercase; }
           .date-generated { font-size: 11px; }
-          
           .columns-wrapper { display: flex; flex-direction: row; justify-content: flex-start; gap: 15px; flex: 1; }
           .column { width: 32%; }
           table { border-collapse: collapse; width: 100%; }
           th, td { border: 1px solid #000; padding: 2px 4px; text-align: left; font-size: 11px; }
           th { font-weight: bold; text-transform: uppercase; }
-          
           .signatures { margin-top: auto; padding-top: 20px; padding-bottom: 10px; page-break-inside: avoid; }
           .sig-line { margin-bottom: 20px; font-size: 12px; }
         </style>
@@ -166,7 +181,7 @@ function generatePdfHtml(days, employee, logoBase64) {
     if (colsNeeded === 0) colsNeeded = 1;
 
     html += `<div class="page">`;
-    
+
     if (p === 0 && logoBase64) {
       html += `
         <div class="logo-container">
@@ -233,6 +248,7 @@ export default function DTRScreen({ route }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [rangePickerOpen, setRangePickerOpen] = useState(false);
@@ -259,33 +275,32 @@ export default function DTRScreen({ route }) {
         );
       }
 
-      // 1. Always try cache first (unless forcing a refresh)
       if (!force) {
         try {
-          const cached = await getCached(cacheKey, Infinity);
+          const cached = await getCachedWithMeta(cacheKey, Infinity);
           if (cached) {
-            setData(cached);
+            setData(cached.data);
+            setLastUpdated(cached.savedAt);
             setLoading(false);
             setRefreshing(false);
-            return; // Stop here, do not query backend
+            return;
           }
         } catch (e) {
           console.warn('Cache error', e);
         }
       }
 
-      // 2. If no cache or forcing, query backend
       try {
         const result = await fetchFn();
         setData(result);
+        setLastUpdated(Date.now());
       } catch (err) {
         console.warn('[DTRScreen]', err?.message);
-        
-        // 3. Fallback: try cache again if network fails
         try {
-          const cached = await getCached(cacheKey, Infinity);
+          const cached = await getCachedWithMeta(cacheKey, Infinity);
           if (cached) {
-            setData(cached);
+            setData(cached.data);
+            setLastUpdated(cached.savedAt);
             return;
           }
         } catch (e) {
@@ -305,7 +320,7 @@ export default function DTRScreen({ route }) {
 
   const onRefresh = () => {
     setRefreshing(true);
-    load(true); // Force refresh
+    load(true);
   };
 
   const shift = (delta) => {
@@ -350,10 +365,8 @@ export default function DTRScreen({ route }) {
       Alert.alert('Nothing to export', 'No DTR data for this range.');
       return null;
     }
-    
     const logoBase64 = await getLogoBase64();
     const html = generatePdfHtml(data.days, employee, logoBase64);
-    
     const { base64 } = await Print.printToFileAsync({ html, base64: true });
     const safeName = `${employee.last}_${employee.first}_${data.range.start}_to_${data.range.end}`
       .replace(/[^a-z0-9_\-]/gi, '_');
@@ -558,6 +571,11 @@ export default function DTRScreen({ route }) {
                   <Text variant="bodySmall" style={{ color: '#2e7d32' }}>Reg: {Number(totalReg.toFixed(2))}</Text>
                   <Text variant="bodySmall" style={{ color: '#1565c0' }}>OT: {Number(totalOt.toFixed(2))}</Text>
                 </View>
+                {lastUpdated && (
+                  <Text variant="labelSmall" style={{ marginTop: 8, color: '#999' }}>
+                    Last updated: {formatRelativeTime(lastUpdated)}
+                  </Text>
+                )}
               </Card.Content>
             </Card>
           )}
